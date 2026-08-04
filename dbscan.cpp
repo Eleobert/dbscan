@@ -5,6 +5,8 @@
 
 #include <type_traits>
 #include <vector>
+#include <utility>
+#include <iterator>
 
 // And this is the "dataset to kd-tree" adaptor class:
 
