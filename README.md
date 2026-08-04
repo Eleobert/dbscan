@@ -21,3 +21,26 @@ Or run with three dimensional data:
 <p align="center">
   <img src="plot3.png" />
 </p>
+
+## CMake
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+```
+
+Once installed, or when included via `add_subdirectory()` / `FetchContent`:
+
+```cmake
+find_package(eleobert-dbscan REQUIRED)
+target_link_libraries(my_target PRIVATE eleobert::dbscan)
+```
+
+```cpp
+#include <eleobert/dbscan.hpp>
+```
+
+The package, target and header are all prefixed so that this library can sit
+alongside other DBSCAN implementations in the same build tree.
+`ELEOBERT_DBSCAN_BUILD_EXAMPLE` and `ELEOBERT_DBSCAN_INSTALL` default to `ON`
+only when this is the top-level project.
