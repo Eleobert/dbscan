@@ -67,7 +67,9 @@ struct L2_Direct_Adaptor
         const auto& b = data_source.points[b_idx];
         const float dx = a[0] - b.x;
         const float dy = a[1] - b.y;
-        float res = dx * dx + dy * dy;
+        float res = 0.0f;
+        res += dx * dx;
+        res += dy * dy;
         if constexpr (n_cols == 3)
         {
             const float dz = a[2] - b.z;
@@ -244,17 +246,36 @@ inline std::size_t scan_cell_l2(
     const __m256 vqy = _mm256_set1_ps(qy);
     const __m256 vqz = (n_cols == 3) ? _mm256_set1_ps(qz) : _mm256_setzero_ps();
     const __m256 veps = _mm256_set1_ps(eps_sq);
+#if defined(__GNUC__) || defined(__clang__)
+    __extension__ typedef float v8f __attribute__((vector_size(32)));
+    const v8f vzero = {};
+#endif
 
     for (; k + 8 <= end; k += 8)
     {
         const __m256 dx = _mm256_sub_ps(vqx, _mm256_loadu_ps(px + k));
         const __m256 dy = _mm256_sub_ps(vqy, _mm256_loadu_ps(py + k));
+#if defined(__GNUC__) || defined(__clang__)
+        // Accumulate from zero in x, y[, z] order so FP contraction matches nanoflann's L2 loop.
+        const v8f vdx = reinterpret_cast<v8f>(dx);
+        const v8f vdy = reinterpret_cast<v8f>(dy);
+        v8f vd2 = vzero;
+        vd2 += vdx * vdx;
+        vd2 += vdy * vdy;
+        if constexpr (n_cols == 3)
+        {
+            const v8f vdz = reinterpret_cast<v8f>(_mm256_sub_ps(vqz, _mm256_loadu_ps(pz + k)));
+            vd2 += vdz * vdz;
+        }
+        const __m256 d2 = reinterpret_cast<__m256>(vd2);
+#else
         __m256 d2 = _mm256_add_ps(_mm256_mul_ps(dx, dx), _mm256_mul_ps(dy, dy));
         if constexpr (n_cols == 3)
         {
             const __m256 dz = _mm256_sub_ps(vqz, _mm256_loadu_ps(pz + k));
             d2 = _mm256_add_ps(d2, _mm256_mul_ps(dz, dz));
         }
+#endif
         unsigned mask = static_cast<unsigned>(_mm256_movemask_ps(_mm256_cmp_ps(d2, veps, _CMP_LT_OQ)));
         if (mask)
         {
@@ -273,17 +294,35 @@ inline std::size_t scan_cell_l2(
     const __m128 vqy = _mm_set1_ps(qy);
     const __m128 vqz = (n_cols == 3) ? _mm_set1_ps(qz) : _mm_setzero_ps();
     const __m128 veps = _mm_set1_ps(eps_sq);
+#if defined(__GNUC__) || defined(__clang__)
+    __extension__ typedef float v4f __attribute__((vector_size(16)));
+    const v4f vzero = {};
+#endif
 
     for (; k + 4 <= end; k += 4)
     {
         const __m128 dx = _mm_sub_ps(vqx, _mm_loadu_ps(px + k));
         const __m128 dy = _mm_sub_ps(vqy, _mm_loadu_ps(py + k));
+#if defined(__GNUC__) || defined(__clang__)
+        const v4f vdx = reinterpret_cast<v4f>(dx);
+        const v4f vdy = reinterpret_cast<v4f>(dy);
+        v4f vd2 = vzero;
+        vd2 += vdx * vdx;
+        vd2 += vdy * vdy;
+        if constexpr (n_cols == 3)
+        {
+            const v4f vdz = reinterpret_cast<v4f>(_mm_sub_ps(vqz, _mm_loadu_ps(pz + k)));
+            vd2 += vdz * vdz;
+        }
+        const __m128 d2 = reinterpret_cast<__m128>(vd2);
+#else
         __m128 d2 = _mm_add_ps(_mm_mul_ps(dx, dx), _mm_mul_ps(dy, dy));
         if constexpr (n_cols == 3)
         {
             const __m128 dz = _mm_sub_ps(vqz, _mm_loadu_ps(pz + k));
             d2 = _mm_add_ps(d2, _mm_mul_ps(dz, dz));
         }
+#endif
         unsigned mask = static_cast<unsigned>(_mm_movemask_ps(_mm_cmplt_ps(d2, veps)));
         if (mask)
         {
@@ -303,7 +342,9 @@ inline std::size_t scan_cell_l2(
     {
         const float dx = qx - px[k];
         const float dy = qy - py[k];
-        float d2 = dx * dx + dy * dy;
+        float d2 = 0.0f;
+        d2 += dx * dx;
+        d2 += dy * dy;
         if constexpr (n_cols == 3)
         {
             const float dz = qz - pz[k];
